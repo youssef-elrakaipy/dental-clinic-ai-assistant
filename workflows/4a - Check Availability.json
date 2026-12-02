@@ -1,0 +1,233 @@
+{
+  "name": "4a - Check Availability",
+  "nodes": [
+    {
+      "parameters": {
+        "url": "https://api.cal.com/v2/slots",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "eventTypeSlug",
+              "value": "={{ $json.slug }}"
+            },
+            {
+              "name": "username",
+              "value": "YOUR_CALCOM_USERNAME"
+            },
+            {
+              "name": "start",
+              "value": "={{ $json.day }}"
+            },
+            {
+              "name": "end",
+              "value": "={{ $json.day }}"
+            },
+            {
+              "name": "timeZone",
+              "value": "Africa/Cairo"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "cal-api-version",
+              "value": "2024-09-04"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        624,
+        -96
+      ],
+      "id": "55148faf-039d-45ac-a8df-e799468cda42",
+      "name": "Get slots",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Your credential"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const res = $input.first().json;\n\nif (res.status !== 'success') {\n  return [{ json: { result: 'The booking system is not available right now. Do not guess any times. Apologize, and tell the customer to try again in a few minutes or call 03-555-0199.' } }];\n}\n\nconst { day, service, slug } = $('Pick event type').first().json;\nconst durations = {\n  'teeth-whitening': 60, 'check-up': 20, 'cleaning': 45, 'filling': 45,\n  'root-canal': 60, 'tooth-extraction': 30, 'dental-crown': 60, 'braces-consultation': 30\n};\nconst minutes = durations[slug] ?? 60;\n\nconst slots = res.data?.[day] ?? [];\nconst times = slots.map(s => s.start.substring(11, 16));\n\nconst result = times.length\n  ? `Free start times for ${service} on ${day} (Cairo time): ${times.join(', ')}. Each appointment lasts ${minutes} minutes. Offer the first 5 start times in order, and say that other times exist. Never offer a time that is not in this list.`\n  : `No free times for ${service} on ${day}. The clinic may be closed that day (Friday) or fully booked. Offer another day.`;\n\nreturn [{ json: { result } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        832,
+        -96
+      ],
+      "id": "ce6e4807-fe40-4ed7-b824-728e6c7928ef",
+      "name": "Format times"
+    },
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "service"
+            },
+            {
+              "name": "day"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "ad823d55-265c-46b6-8a10-5de162235e9e",
+      "name": "Receive request"
+    },
+    {
+      "parameters": {
+        "jsCode": "const map = {\n  'teeth whitening': 'teeth-whitening',\n  'whitening': 'teeth-whitening',\n  'check-up': 'check-up',\n  'checkup': 'check-up',\n  'checkUp': 'check-up',\n  'check up': 'check-up',\n  'cleaning': 'cleaning',\n  'scaling': 'cleaning',\n  'filling': 'filling',\n  'root canal': 'root-canal',\n  'tooth extraction': 'tooth-extraction',\n  'extraction': 'tooth-extraction',\n  'dental crown': 'dental-crown',\n  'crown': 'dental-crown',\n  'braces consultation': 'braces-consultation',\n  'braces': 'braces-consultation'\n};\n\nreturn $input.all().map(item => {\n  const service = String(item.json.service ?? '').toLowerCase().trim();\n  const day = String(item.json.day ?? '').trim();\n  const slug = map[service] ?? '';\n  const dayOk = /^\\d{4}-\\d{2}-\\d{2}$/.test(day) && !isNaN(new Date(day + 'T00:00:00Z').getTime());\n\n  let error = '';\n  if (!slug) {\n    error = 'This service cannot be booked automatically. Bookable services: Teeth Whitening, Check-up, Cleaning, Filling, Root Canal, Tooth Extraction, Dental Crown, Braces Consultation. For any other service, reply with the single word HANDOFF.';\n  } else if (!dayOk) {\n    error = 'The day must be in YYYY-MM-DD format, for example 2026-11-28. Convert the day using the current date, then call the tool again.';\n  }\n\n  return { json: { service, day, slug, error } };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        208,
+        0
+      ],
+      "id": "9c44088e-ba9d-4871-a2f0-4e0fb42a3e73",
+      "name": "Pick event type"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "d0a3e7f4-4f52-48e5-965f-00be0de41112",
+              "leftValue": "={{ $json.error }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "empty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        416,
+        0
+      ],
+      "id": "495c6cec-d678-4942-b1a1-7aa652c17ce2",
+      "name": "Valid request?"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b06bcff0-949d-4b66-96ec-a4eadf91ae40",
+              "name": "result",
+              "value": "={{ $json.error }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        608,
+        112
+      ],
+      "id": "b97115b7-6957-4647-bf62-b23a920d1654",
+      "name": "Return problem"
+    }
+  ],
+  "connections": {
+    "Get slots": {
+      "main": [
+        [
+          {
+            "node": "Format times",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Receive request": {
+      "main": [
+        [
+          {
+            "node": "Pick event type",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick event type": {
+      "main": [
+        [
+          {
+            "node": "Valid request?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valid request?": {
+      "main": [
+        [
+          {
+            "node": "Get slots",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Return problem",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false,
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "1a0tuNEDMTM1TmmV",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "versionId": "8348a6a6-44f4-4c5e-833b-088b60c4b3a6",
+  "meta": {},
+  "id": "PY51CnirOBq7LHpa",
+  "tags": []
+}

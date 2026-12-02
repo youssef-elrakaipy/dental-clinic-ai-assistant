@@ -1,0 +1,177 @@
+{
+  "name": "5 - Error Alert",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "c87bac6a-a95e-4368-bed7-3d986a98bedd",
+      "name": "Catch workflow error"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "9b190ec6-b266-4491-b04f-498548abc835",
+              "name": "workflow_name",
+              "value": "={{ $json.workflow.name }}",
+              "type": "string"
+            },
+            {
+              "id": "f3b3e2f2-92c6-4b1d-a9a6-3aa7e17a98a8",
+              "name": "node_name",
+              "value": "={{ $json.execution.lastNodeExecuted ?? 'unknown' }}",
+              "type": "string"
+            },
+            {
+              "id": "e41e7243-aa66-4e53-b2af-c79fd7891064",
+              "name": "error_message",
+              "value": "={{ $json.execution.error.message ?? 'unknown' }}",
+              "type": "string"
+            },
+            {
+              "id": "015f593b-0127-4c02-862e-18752aba615f",
+              "name": "execution_id",
+              "value": "={{ $json.execution.id ?? '' }}",
+              "type": "number"
+            },
+            {
+              "id": "5a727c75-e822-4474-a420-6374e473a0c9",
+              "name": "execution_url",
+              "value": "={{ $json.execution.url ?? '' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        208,
+        0
+      ],
+      "id": "79257c14-2951-42be-b416-0309403bb7bb",
+      "name": "Format error"
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_STAFF_CHAT_ID",
+        "text": "=🚨 Workflow error\nWorkflow: {{ $json.workflow_name }}\nNode: {{ $json.node_name }}\nError: {{ $json.error_message.slice(0, 300) }}\nLink: {{ $json.execution_url }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        416,
+        0
+      ],
+      "id": "09cb8881-ad07-40da-a92c-60d022b5f4e0",
+      "name": "Send alert",
+      "credentials": {
+        "telegramApi": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Your credential"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "tableId": "error_logs",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "workflow_name",
+              "fieldValue": "={{ $('Format error').first().json.workflow_name }}"
+            },
+            {
+              "fieldId": "node_name",
+              "fieldValue": "={{ $('Format error').first().json.node_name }}"
+            },
+            {
+              "fieldId": "error_message",
+              "fieldValue": "={{ $('Format error').first().json.error_message }}"
+            },
+            {
+              "fieldId": "execution_id",
+              "fieldValue": "={{ $('Format error').first().json.execution_id }}"
+            },
+            {
+              "fieldId": "execution_url",
+              "fieldValue": "={{ $('Format error').first().json.execution_url }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        624,
+        0
+      ],
+      "id": "5eed0eca-f718-4b87-bed1-2aa660680cfe",
+      "name": "Save error log",
+      "credentials": {
+        "supabaseApi": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Your credential"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Catch workflow error": {
+      "main": [
+        [
+          {
+            "node": "Format error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format error": {
+      "main": [
+        [
+          {
+            "node": "Send alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send alert": {
+      "main": [
+        [
+          {
+            "node": "Save error log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "c6a2bd90-3095-4366-91f5-34790cb677aa",
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "id": "1a0tuNEDMTM1TmmV",
+  "tags": []
+}

@@ -1,0 +1,417 @@
+{
+  "name": "4b - Book Appointment",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "service"
+            },
+            {
+              "name": "day"
+            },
+            {
+              "name": "time"
+            },
+            {
+              "name": "name"
+            },
+            {
+              "name": "phone"
+            },
+            {
+              "name": "email"
+            },
+            {
+              "name": "chat_id"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "87f4028d-dcb2-44bc-b8d3-76517a189919",
+      "name": "Receive booking"
+    },
+    {
+      "parameters": {
+        "jsCode": "const map = {\n  'teeth whitening': 'teeth-whitening', 'whitening': 'teeth-whitening',\n  'check-up': 'check-up', 'checkup': 'check-up', 'check up': 'check-up',\n  'cleaning': 'cleaning', 'scaling': 'cleaning',\n  'filling': 'filling',\n  'root canal': 'root-canal',\n  'tooth extraction': 'tooth-extraction', 'extraction': 'tooth-extraction',\n  'dental crown': 'dental-crown', 'crown': 'dental-crown',\n  'braces consultation': 'braces-consultation', 'braces': 'braces-consultation'\n};\nconst labels = {\n  'teeth-whitening': 'Teeth Whitening', 'check-up': 'Check-up', 'cleaning': 'Cleaning',\n  'filling': 'Filling', 'root-canal': 'Root Canal', 'tooth-extraction': 'Tooth Extraction',\n  'dental-crown': 'Dental Crown', 'braces-consultation': 'Braces Consultation'\n};\n\n// Convert a Cairo date and time to UTC. This also works in summer time.\nfunction cairoToUtc(day, time) {\n  const [y, m, d] = day.split('-').map(Number);\n  const [hh, mm] = time.split(':').map(Number);\n  const guess = Date.UTC(y, m - 1, d, hh, mm);\n  const offsetAt = (ts) => {\n    const parts = new Intl.DateTimeFormat('en-US', {\n      timeZone: 'Africa/Cairo', hourCycle: 'h23',\n      year: 'numeric', month: '2-digit', day: '2-digit',\n      hour: '2-digit', minute: '2-digit', second: '2-digit'\n    }).formatToParts(new Date(ts));\n    const p = Object.fromEntries(parts.map(x => [x.type, x.value]));\n    return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) - ts;\n  };\n  let utc = guess - offsetAt(guess);\n  utc = guess - offsetAt(utc);\n  return new Date(utc).toISOString();\n}\n\nreturn $input.all().map(item => {\n  const j = item.json;\n  const service = String(j.service ?? '').toLowerCase().trim();\n  const slug = map[service] ?? '';\n  const day = String(j.day ?? '').trim();\n  const time = String(j.time ?? '').trim().padStart(5, '0');\n  const name = String(j.name ?? '').trim();\n  const email = String(j.email ?? '').trim();\n  const chat_id = String(j.chat_id ?? '').trim();\n\n  // Phone: remove spaces, then turn Egyptian numbers into international format\n  let phone = String(j.phone ?? '').replace(/[\\s\\-()]/g, '');\n  if (phone.startsWith('00')) phone = '+' + phone.slice(2);\n  if (/^01\\d{9}$/.test(phone)) phone = '+2' + phone;\n  else if (/^20\\d{10}$/.test(phone)) phone = '+' + phone;\n\n  const dayOk = /^\\d{4}-\\d{2}-\\d{2}$/.test(day) && !isNaN(new Date(day + 'T00:00:00Z').getTime());\n  const timeOk = /^([01]\\d|2[0-3]):[0-5]\\d$/.test(time);\n\n  let error = '';\n  if (!slug) error = 'This service cannot be booked automatically. For any other service, reply with the single word HANDOFF.';\n  else if (!dayOk) error = 'The day must be in YYYY-MM-DD format. Convert it using the current date, then call the tool again.';\n  else if (!timeOk) error = 'The time must be in HH:MM format, for example 14:30. Use one of the times from check_availability.';\n  else if (name.length < 2 || name.length > 80) error = 'The name is missing or not valid. Ask the customer for their full name.';\n  else if (!/^\\+\\d{10,15}$/.test(phone)) error = 'The phone number is not valid. Ask the customer for a valid phone number.';\n  else if (email && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) error = 'The email is not valid. Ask again, or continue without an email.';\n\n  let calBody = {};\n  let startUtc = '';\n  if (!error) {\n    startUtc = cairoToUtc(day, time);\n    calBody = {\n      start: startUtc,\n      eventTypeSlug: slug,\n      username: 'YOUR_CALCOM_USERNAME',\n      attendee: {\n        name,\n        timeZone: 'Africa/Cairo',\n        phoneNumber: phone,\n        language: 'en',\n        ...(email ? { email } : {})\n      }\n    };\n  }\n\n  return { json: { error, service, slug, label: labels[slug] ?? '', day, time, name, phone, email, chat_id, startUtc, calBody } };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        208,
+        0
+      ],
+      "id": "b9546cac-81a7-4432-9aad-f854a62f7fc1",
+      "name": "Prepare booking"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "19314014-27b3-4a16-aba7-165f09c5ccde",
+              "leftValue": "={{ $json.error }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "empty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        416,
+        0
+      ],
+      "id": "3c5bfc3b-2561-47f5-bb95-8296f8db8d52",
+      "name": "Valid booking?"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.cal.com/v2/bookings",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "cal-api-version",
+              "value": "2026-02-25"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.calBody) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        624,
+        -96
+      ],
+      "id": "54f0670d-3c7f-4732-b77b-b4ee63424c06",
+      "name": "Create booking",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Your credential"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "36639540-6367-40fd-809c-3fbb7cd48436",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "success",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        832,
+        -96
+      ],
+      "id": "b251d2bd-f592-4c87-b1aa-ba402f276693",
+      "name": "Booked?"
+    },
+    {
+      "parameters": {
+        "tableId": "bookings",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "cal_booking_uid",
+              "fieldValue": "={{ $json.data.uid }}"
+            },
+            {
+              "fieldId": "chat_id",
+              "fieldValue": "={{ $('Prepare booking').first().json.chat_id }}"
+            },
+            {
+              "fieldId": "name",
+              "fieldValue": "={{ $('Prepare booking').first().json.name }}"
+            },
+            {
+              "fieldId": "phone",
+              "fieldValue": "={{ $('Prepare booking').first().json.phone }}"
+            },
+            {
+              "fieldId": "email",
+              "fieldValue": "={{ $('Prepare booking').first().json.email }}"
+            },
+            {
+              "fieldId": "service",
+              "fieldValue": "={{ $('Prepare booking').first().json.label }}"
+            },
+            {
+              "fieldId": "start_time",
+              "fieldValue": "={{ $('Prepare booking').first().json.startUtc }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1040,
+        -192
+      ],
+      "id": "fff02744-ef1d-496f-a9db-1e9b5c97c395",
+      "name": "Save booking",
+      "credentials": {
+        "supabaseApi": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Your credential"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_STAFF_CHAT_ID",
+        "text": "=📅 New booking\nService: {{ $('Prepare booking').first().json.label }}\nDate: {{ $('Prepare booking').first().json.day }} at {{ $('Prepare booking').first().json.time }} (Cairo time)\nName: {{ $('Prepare booking').first().json.name }}\nPhone: {{ $('Prepare booking').first().json.phone }}\nEmail: {{ $('Prepare booking').first().json.email || 'not given' }}\nCal.com ref: {{ $('Create booking').first().json.data.uid }}\n{{ $('Save booking').first().json.id ? '' : '⚠️ Not saved in the database' }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1248,
+        -192
+      ],
+      "id": "45b9c9d1-1efb-473c-adb1-966c779181f5",
+      "name": "Notify staff about booking",
+      "credentials": {
+        "telegramApi": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Your credential"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "59f1d8ea-7185-4fdf-88b4-34c390978a8e",
+              "name": "result",
+              "value": "=Booked: {{ $('Prepare booking').first().json.label }} on {{ $('Prepare booking').first().json.day }} at {{ $('Prepare booking').first().json.time }} (Cairo time) for {{ $('Prepare booking').first().json.name }}. Reply in one short message: the appointment is booked, with the service, date, and time. Do not say that the team will call or confirm.",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1456,
+        -192
+      ],
+      "id": "6e5e7944-791a-4314-be5f-703b0ae23e48",
+      "name": "Result booked"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a35d8a2d-c7e0-46b9-9e2d-c362d23c904b",
+              "name": "result",
+              "value": "=Booking failed: {{ $json.error?.message ?? $json.message ?? 'unknown problem' }}. Do NOT say the appointment is booked. Apologize, call check_availability again, and offer other free times.",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1040,
+        0
+      ],
+      "id": "bbbed667-c3aa-4545-9ec3-cb51caeecb85",
+      "name": "Result not booked"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "8df83579-cb3f-4923-9249-6a2c32d37456",
+              "name": "result",
+              "value": "={{ $json.error }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        624,
+        96
+      ],
+      "id": "b4773bea-86eb-44ae-9480-9122c70c526d",
+      "name": "Return problem"
+    }
+  ],
+  "connections": {
+    "Receive booking": {
+      "main": [
+        [
+          {
+            "node": "Prepare booking",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare booking": {
+      "main": [
+        [
+          {
+            "node": "Valid booking?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valid booking?": {
+      "main": [
+        [
+          {
+            "node": "Create booking",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Return problem",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create booking": {
+      "main": [
+        [
+          {
+            "node": "Booked?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Booked?": {
+      "main": [
+        [
+          {
+            "node": "Save booking",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Result not booked",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save booking": {
+      "main": [
+        [
+          {
+            "node": "Notify staff about booking",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify staff about booking": {
+      "main": [
+        [
+          {
+            "node": "Result booked",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false,
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "1a0tuNEDMTM1TmmV",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "versionId": "525e9c27-a2b1-402d-8194-fb1bf81432cd",
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "id": "ZaB5cA6UDZtWsMSR",
+  "tags": []
+}

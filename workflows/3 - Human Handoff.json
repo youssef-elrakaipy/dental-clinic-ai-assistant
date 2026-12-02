@@ -1,0 +1,267 @@
+{
+  "name": "3 - Human Handoff",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "d8bb15fd-92d9-419e-b497-e95c4c78e79d",
+      "name": "Receive staff reply",
+      "credentials": {
+        "telegramApi": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Your credential"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "507dd832-5939-46da-b4f1-64c70b9b7a02",
+              "leftValue": "={{ $json.message.reply_to_message?.text ?? '' }}",
+              "rightValue": "Customer chat ID:",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              }
+            },
+            {
+              "id": "2cf930d3-82c6-424a-9ee6-83363c108b8b",
+              "leftValue": "={{ String($json.message.chat.id) }}",
+              "rightValue": "YOUR_STAFF_CHAT_ID",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        208,
+        0
+      ],
+      "id": "3fd1eba5-bbdf-40a4-a1d4-70c121a6571e",
+      "name": "Is help reply?"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "649a7b16-d51c-4c77-864f-7bf763ea1477",
+              "name": "customerChatId",
+              "value": "={{ $json.message.reply_to_message.text.match(/Customer chat ID: (\\d+)/)[1] }}",
+              "type": "string"
+            },
+            {
+              "id": "fe149fda-0330-4fb4-9fd9-128b61e0a8c2",
+              "name": "staffAnswer",
+              "value": "={{ $json.message.text }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        416,
+        -96
+      ],
+      "id": "d3f172bc-2727-4899-a18c-0ebd177cb7bf",
+      "name": "Get customer chat ID"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.customerChatId }}",
+        "text": "={{ $json.staffAnswer }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        608,
+        -80
+      ],
+      "id": "32b29f89-9286-4a28-b3f1-bac1e678223b",
+      "name": "Send answer to customer",
+      "credentials": {
+        "telegramApi": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Your credential"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Receive staff reply').first().json.message.chat.id }}",
+        "text": "=Sent to customer ✓",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        848,
+        -144
+      ],
+      "id": "10a5b759-e9d0-413a-8672-d11d466bd223",
+      "name": "Confirm to staff",
+      "credentials": {
+        "telegramApi": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Your credential"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Receive staff reply').first().json.message.chat.id }}",
+        "text": "Please use Reply on the help request message, so I know which customer to answer",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        416,
+        96
+      ],
+      "id": "8599afa5-1b44-4445-9616-4faebc32ff8d",
+      "name": "Explain how to reply",
+      "credentials": {
+        "telegramApi": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Your credential"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Receive staff reply').first().json.message.chat.id }}",
+        "text": "Could not deliver your answer to the customer. They may have blocked the bot, or the chat ID is wrong.",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        800,
+        16
+      ],
+      "id": "60502f72-65ce-41de-8556-4bdc71abe39b",
+      "name": "Tell staff delivery failed",
+      "credentials": {
+        "telegramApi": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Your credential"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Receive staff reply": {
+      "main": [
+        [
+          {
+            "node": "Is help reply?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is help reply?": {
+      "main": [
+        [
+          {
+            "node": "Get customer chat ID",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Explain how to reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get customer chat ID": {
+      "main": [
+        [
+          {
+            "node": "Send answer to customer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send answer to customer": {
+      "main": [
+        [
+          {
+            "node": "Confirm to staff",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Tell staff delivery failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false,
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "1a0tuNEDMTM1TmmV",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "versionId": "b72d0eeb-d765-48d1-a9a9-681c46fda52a",
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "id": "OOPIJJqFZk4BRiLQ",
+  "tags": []
+}
