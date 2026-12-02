@@ -89,6 +89,8 @@ The `knowledge-base/` folder holds the sample documents used for RAG (fictional 
 - `services-and-prices.md`
 - `booking-policy.md`
 
+Only the clinic documents go here. The test file is kept separately in `tests/` so it never ends up in the bot's knowledge.
+
 Upload them through the form in workflow 1. Uploading a file with the same name replaces its old chunks, so you can update content safely.
 
 ## Tech stack
@@ -125,6 +127,10 @@ n8n (self-hosted), Telegram Bot API (two bots), Supabase (Postgres and pgvector)
 - **Human handoff is a last resort.** Unclear messages get one clarifying question, not a handoff.
 - **Staff replies are accepted only from the staff chat** and only when they use Reply on a help request.
 - **Separate embedding and chat models**, so one can be changed without rebuilding the database.
+
+## Testing
+
+[`tests/test-questions.md`](tests/test-questions.md) has 50 test cases with the expected answer for each: information questions, Arabic and spelling mistakes, human handoff, safety (prompt injection, discounts), full booking flows and edge cases, staff replies, and failure handling.
 
 ## Known limitations
 
