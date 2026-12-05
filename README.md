@@ -2,6 +2,14 @@
 
 A bilingual (Arabic / English) Telegram assistant built with n8n. It answers customer questions from the clinic's own documents (RAG), books real appointments through Cal.com, hands difficult questions to a human, and alerts the team when something fails.
 
+## Demo video
+
+[![Watch the 2-minute demo](docs/screenshots/01-telegram-booking-conversation.png)](docs/video/demo-video.mp4)
+
+**[▶ Watch the 2-minute demo](docs/video/demo-video.mp4)**
+
+A customer asks questions, books an appointment, and a human takes over a question the bot can't answer. All data is fake.
+
 ## The problem
 
 A small clinic answers the same questions all day (prices, hours, policies), and bookings get lost in chat. This system answers instantly, books real appointments without double booking, and passes only the hard cases to staff.
