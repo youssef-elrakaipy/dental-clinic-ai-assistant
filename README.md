@@ -9,7 +9,7 @@ A small clinic answers the same questions all day (prices, hours, policies), and
 ## What it does
 
 - **Answers from documents (RAG):** Gemini embeddings, Supabase pgvector, and a Groq model that answers clinic questions only from the search results.
-- **Books appointments:** reads free times and creates bookings through the Cal.com API. Cal.com is the source of truth, so double booking is prevented.
+- **Books appointments:** reads free times and creates bookings through the Cal.com API. Cal.com is the source of truth, so double booking is prevented, and it syncs with Google Calendar, where the staff manage the schedule.
 - **Confirmation before booking:** the bot sends a summary (service, date, time, name, phone, email) and books only after a clear "yes".
 - **Bilingual:** replies in Arabic or English, matching the customer's latest message.
 - **Human handoff:** questions the bot cannot answer go to a staff Telegram bot. The staff reply goes back to the customer.
@@ -56,16 +56,19 @@ The booked slot is blocked on the calendar, so nobody else can take it.
 
 ```mermaid
 flowchart LR
-  C[Customer on Telegram] --> W2[2 Chat agent]
+  C[Customer on Telegram] <-->|messages and replies| W2[2 Chat agent]
   W2 -->|search| DB[(Supabase pgvector)]
+  W2 -->|save chats| CV[(conversations table)]
+  W2 -.->|LLM and embeddings| AI[Groq and Gemini]
   W2 -->|free times| W4a[4a Check availability] --> CAL[Cal.com]
   W2 -->|book| W4b[4b Book appointment] --> CAL
+  CAL --> GC[Google Calendar]
   W4b --> BK[(bookings table)]
   W4b -->|new booking| S[Staff bot]
   W2 -->|HANDOFF| S
-  S --> W3[3 Human handoff] --> C
+  S -->|staff reply| W3[3 Human handoff] --> C
   W1[1 Document ingestion] --> DB
-  ERR[5 Error alert] -.-> S
+  ERR[5 Error alert] -.->|any failure| S
   ERR -.-> EL[(error_logs table)]
 ```
 
@@ -95,25 +98,25 @@ Upload them through the form in workflow 1. Uploading a file with the same name 
 
 ## Tech stack
 
-n8n (self-hosted), Telegram Bot API (two bots), Supabase (Postgres and pgvector), Google Gemini embeddings, Groq LLMs (`gpt-oss-120b` primary, Qwen fallback), Cal.com API v2.
+n8n (self-hosted), Telegram Bot API (two bots), Supabase (Postgres and pgvector), Google Gemini embeddings, Groq LLMs (`gpt-oss-120b` primary, Qwen fallback), Cal.com API v2, Google Calendar (synced through Cal.com).
 
 ## Setup
 
-1. **Supabase:** create a project, enable the `vector` extension, and create:
-   - `documents` table and `match_documents` function (use the setup SQL from n8n's Supabase vector store docs)
-   - `conversations` (`chat_id`, `user_message`, `bot_reply`)
-   - `bookings` (`cal_booking_uid`, `chat_id`, `name`, `phone`, `email`, `service`, `start_time`)
-   - `error_logs` (`workflow_name`, `node_name`, `error_message`, `execution_id`, `execution_url`)
-2. **Cal.com:** create one event type per service with these slugs: `teeth-whitening`, `check-up`, `cleaning`, `filling`, `root-canal`, `tooth-extraction`, `dental-crown`, `braces-consultation`. Set your availability.
+1. **Supabase:** create a project and run [`sql/setup.sql`](sql/setup.sql) in the SQL Editor. It creates the `documents` table, the `match_documents` function, `conversations`, `bookings`, and `error_logs`, with Row Level Security on. The vector size is 3072 to match `gemini-embedding-001`. If you use another embedding model, change the size in the file.
+2. **Cal.com:**
+   - Create one event type per service with these slugs: `teeth-whitening`, `check-up`, `cleaning`, `filling`, `root-canal`, `tooth-extraction`, `dental-crown`, `braces-consultation`.
+   - Set your availability and time zone, and connect Google Calendar.
+   - In each event type's booking form, make the phone number required and the email optional.
+   - Create an API key.
 3. **Telegram:** create two bots with @BotFather, one for customers and one for staff. Get your staff chat ID from @userinfobot.
 4. **n8n credentials:** Supabase, Google Gemini (PaLM), Groq, Telegram (two), and Header Auth for Cal.com (`Authorization: Bearer <key>`).
 5. **Import** the workflows in this order: 4a, 4b, 5, 3, 1, 2.
-6. **Replace placeholders** in the nodes:
+6. **Replace placeholders** in the nodes (search for `YOUR_` in the workflow files to see them all):
    - `YOUR_STAFF_CHAT_ID`: your Telegram chat ID
    - `YOUR_CALCOM_USERNAME`: your Cal.com username
    - `YOUR_SUPABASE_PROJECT`: your Supabase project in the URL (workflow 1)
 7. In workflow 2, select the sub-workflows `4a` and `4b` again in the two tool nodes (workflow IDs change when you import).
-8. In workflows 2, 3, 4a and 4b, set **Settings, Error Workflow** to `5 - Error Alert`.
+8. In workflows 1, 2, 3, 4a and 4b, set **Settings, Error Workflow** to `5 - Error Alert`.
 9. Upload the files from `knowledge-base/` with workflow 1, then activate workflows 1, 2, 3 and 5.
 
 ## Design decisions
@@ -130,11 +133,12 @@ n8n (self-hosted), Telegram Bot API (two bots), Supabase (Postgres and pgvector)
 
 ## Testing
 
-[`tests/test-questions.md`](tests/test-questions.md) has 50 test cases with the expected answer for each: information questions, Arabic and spelling mistakes, human handoff, safety (prompt injection, discounts), full booking flows and edge cases, staff replies, and failure handling.
+[`tests/test-questions.md`](tests/test-questions.md) is the test plan, with the expected answer for each case: information questions, Arabic and spelling mistakes, human handoff, safety (prompt injection, discounts), full booking flows and edge cases, staff replies, and failure handling.
 
 ## Known limitations
 
 - Free-tier model limits (tokens per minute) can slow replies.
+- LLM answers can vary between runs, and the handoff uses a special word in the reply.
 - No cancel or reschedule. These requests go to the staff.
 - Simple Memory (last 6 messages) lives in n8n RAM and resets when n8n restarts.
 - Text messages only. The bot runs only while n8n is running and reachable.
