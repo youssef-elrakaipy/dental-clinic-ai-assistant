@@ -4,7 +4,7 @@ A bilingual (Arabic / English) Telegram assistant built with n8n. It answers cus
 
 ## Demo video
 
-**[▶ Watch the 2-minute demo](docs/video/Demo-Video.mp4)**
+**[▶ Watch the 2-minute demo](https://drive.google.com/file/d/12iYj00QGuQGnt6lRP9gcTFhq5wwtNled/view?usp=sharing)**
 
 A customer asks questions, books an appointment, and a human takes over a question the bot can't answer. All data is fake.
 
