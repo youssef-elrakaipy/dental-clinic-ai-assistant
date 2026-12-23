@@ -3,14 +3,14 @@
   "nodes": [
     {
       "parameters": {},
+      "id": "c09a2cab-6aa4-4c1b-82fe-350a97adcab2",
+      "name": "Catch workflow error",
       "type": "n8n-nodes-base.errorTrigger",
       "typeVersion": 1,
       "position": [
         0,
         0
-      ],
-      "id": "c87bac6a-a95e-4368-bed7-3d986a98bedd",
-      "name": "Catch workflow error"
+      ]
     },
     {
       "parameters": {
@@ -50,14 +50,14 @@
         },
         "options": {}
       },
+      "id": "90787d73-6677-4695-9762-c0872e7dfd1c",
+      "name": "Format error",
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
       "position": [
         208,
         0
-      ],
-      "id": "79257c14-2951-42be-b416-0309403bb7bb",
-      "name": "Format error"
+      ]
     },
     {
       "parameters": {
@@ -67,14 +67,14 @@
           "appendAttribution": false
         }
       },
+      "id": "bf4ccf0e-4b8e-498a-93a9-5c104b815239",
+      "name": "Send alert",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
         416,
         0
       ],
-      "id": "09cb8881-ad07-40da-a92c-60d022b5f4e0",
-      "name": "Send alert",
       "credentials": {
         "telegramApi": {
           "id": "YOUR_CREDENTIAL_ID",
@@ -111,20 +111,52 @@
           ]
         }
       },
+      "id": "a20e2f6a-d2a4-4e83-9409-72a6c5936cdc",
+      "name": "Save error log",
       "type": "n8n-nodes-base.supabase",
       "typeVersion": 1,
       "position": [
         624,
         0
       ],
-      "id": "5eed0eca-f718-4b87-bed1-2aa660680cfe",
-      "name": "Save error log",
       "credentials": {
         "supabaseApi": {
           "id": "YOUR_CREDENTIAL_ID",
           "name": "Your credential"
         }
       }
+    },
+    {
+      "parameters": {
+        "content": "## Error alert\nRuns when any workflow that uses it as its error workflow fails. Formats the error, sends a Telegram alert to staff, then saves a row in error_logs (Supabase).",
+        "height": 150,
+        "width": 700,
+        "color": 7
+      },
+      "id": "2869fd64-535a-4aa2-a18e-a3d932359faa",
+      "name": "Note: Error alert flow",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -16,
+        -192
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Note\nThe alert is sent before the log is saved, so staff are told even if Supabase is down.",
+        "height": 110,
+        "width": 700,
+        "color": 3
+      },
+      "id": "a07d0dad-a5d3-473b-b6da-a652c48c9911",
+      "name": "Note: If saving fails",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -16,
+        128
+      ]
     }
   ],
   "connections": {
@@ -162,16 +194,11 @@
       ]
     }
   },
-  "active": true,
+  "active": false,
   "settings": {
     "executionOrder": "v1",
     "binaryMode": "separate",
     "availableInMCP": false
   },
-  "versionId": "c6a2bd90-3095-4366-91f5-34790cb677aa",
-  "meta": {
-    "templateCredsSetupCompleted": true
-  },
-  "id": "1a0tuNEDMTM1TmmV",
-  "tags": []
+  "nodeGroups": []
 }

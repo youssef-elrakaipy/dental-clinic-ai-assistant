@@ -3,16 +3,185 @@
   "nodes": [
     {
       "parameters": {
-        "modelName": "models/gemini-embedding-001"
+        "formTitle": "Upload clinic document",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "document",
+              "fieldType": "file",
+              "multipleFiles": false,
+              "acceptFileTypes": ".md, .txt",
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {}
       },
+      "id": "c6b1b578-e9a2-484d-9cbf-0116bdc4edb9",
+      "name": "Upload clinic document",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.5,
+      "position": [
+        -816,
+        16
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "text",
+        "binaryPropertyName": "document",
+        "options": {}
+      },
+      "id": "6169ff37-4468-4b9d-ab57-3a40541eb7a4",
+      "name": "Extract text",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.1,
+      "position": [
+        -624,
+        16
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a4952c1a-34c2-47f6-9a40-0a5d4ba4ee21",
+              "name": "source",
+              "type": "string",
+              "value": "={{ $('Upload clinic document').item.binary.document.fileName }}"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "90da56aa-73d8-47e1-b4a8-0595bef8e101",
+      "name": "Set source name",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -432,
+        16
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "a1000001-0000-4000-8000-0000000000a1",
+              "leftValue": "={{ String($json.data ?? '').trim().length > 0 && String($json.source ?? '').trim().length > 0 }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              },
+              "rightValue": ""
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          }
+        },
+        "options": {}
+      },
+      "id": "a1000001-0000-4000-8000-000000000001",
+      "name": "Has text?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -240,
+        16
+      ]
+    },
+    {
+      "parameters": {
+        "errorMessage": "={{ 'Document upload rejected: the file is empty or unreadable (' + ($json.source ?? 'unknown name') + '). Nothing was deleted, the old version is still in use.' }}"
+      },
+      "id": "a1000001-0000-4000-8000-000000000002",
+      "name": "Reject empty document",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        -32,
+        176
+      ]
+    },
+    {
+      "parameters": {
+        "method": "DELETE",
+        "url": "https://YOUR_SUPABASE_PROJECT.supabase.co/rest/v1/documents",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "metadata->>file_name",
+              "value": "=eq.{{ $json.source }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "0d9e38bf-eb26-496c-b671-fd1898033b05",
+      "name": "Delete old chunks",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        -32,
+        -48
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Your credential"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "insert",
+        "tableName": {
+          "__rl": true,
+          "cachedResultName": "documents",
+          "mode": "list",
+          "value": "documents"
+        },
+        "options": {
+          "queryName": "match_documents"
+        }
+      },
+      "id": "3810c30d-bbfd-4909-990d-4be0a221296b",
+      "name": "Save chunks to Supabase",
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreSupabase",
+      "typeVersion": 1.3,
+      "position": [
+        208,
+        -48
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Your credential"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "id": "7ccfcb99-9f74-42d9-a470-21c64b3514a1",
+      "name": "Gemini embeddings (pinned model)",
       "type": "@n8n/n8n-nodes-langchain.embeddingsGoogleGemini",
       "typeVersion": 1,
       "position": [
-        608,
-        144
+        208,
+        160
       ],
-      "id": "a8ba57a7-88fb-4a47-8e0a-48caac31c3be",
-      "name": "Embeddings Google Gemini",
       "credentials": {
         "googlePalmApi": {
           "id": "YOUR_CREDENTIAL_ID",
@@ -36,14 +205,14 @@
           }
         }
       },
+      "id": "d7f2d945-4b7b-4bf4-8886-baacdad39e6b",
+      "name": "Default Data Loader",
       "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
       "typeVersion": 1.1,
       "position": [
-        704,
-        128
-      ],
-      "id": "edebd7ef-e3c0-4bdf-b7b0-7c8fe1c79a30",
-      "name": "Default Data Loader"
+        304,
+        144
+      ]
     },
     {
       "parameters": {
@@ -51,203 +220,88 @@
         "chunkOverlap": 50,
         "options": {}
       },
+      "id": "62ba7e72-b779-426f-aa85-9ba84649478b",
+      "name": "Recursive Character Text Splitter",
       "type": "@n8n/n8n-nodes-langchain.textSplitterRecursiveCharacterTextSplitter",
       "typeVersion": 1,
       "position": [
-        752,
-        272
-      ],
-      "id": "a3a91c5d-f0ca-4a95-b0ed-3fc87833a825",
-      "name": "Recursive Character Text Splitter"
+        352,
+        288
+      ]
     },
     {
       "parameters": {
-        "formTitle": "Upload clinic document",
-        "formFields": {
-          "values": [
-            {
-              "fieldLabel": "document",
-              "fieldType": "file",
-              "multipleFiles": false,
-              "acceptFileTypes": ".md, .txt",
-              "requiredField": true
-            }
-          ]
-        },
-        "options": {}
+        "content": "## 1. Upload and read\nStaff upload a clinic document through the form. The text is extracted and the file name is kept as the source name.",
+        "height": 140,
+        "width": 640,
+        "color": 5
       },
-      "type": "n8n-nodes-base.formTrigger",
-      "typeVersion": 2.5,
+      "id": "917a77b2-13ef-493f-9734-e2939b2efbc5",
+      "name": "Note: Upload and read",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
       "position": [
-        -208,
-        0
-      ],
-      "id": "a0c7a78d-82e4-4885-805c-8bbfb81db02d",
-      "name": "Upload clinic document"
+        -832,
+        -176
+      ]
     },
     {
       "parameters": {
-        "operation": "text",
-        "binaryPropertyName": "document",
-        "options": {}
+        "content": "## 2. Replace and save\nDeletes old chunks of the same source, then splits the text, creates Gemini embeddings and saves it to Supabase (documents). This is what the chat agent searches.",
+        "height": 150,
+        "width": 560,
+        "color": 4
       },
-      "type": "n8n-nodes-base.extractFromFile",
-      "typeVersion": 1.1,
+      "id": "17d61296-cfa6-44ec-b66b-90b88df32c13",
+      "name": "Note: Replace and save",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
       "position": [
-        -16,
-        0
-      ],
-      "id": "5fadc803-3aec-4969-abc3-0164c998889d",
-      "name": "Extract text"
+        -64,
+        -224
+      ]
     },
     {
       "parameters": {
-        "assignments": {
-          "assignments": [
-            {
-              "id": "a4952c1a-34c2-47f6-9a40-0a5d4ba4ee21",
-              "name": "source",
-              "value": "={{ $('Upload clinic document').item.binary.document.fileName }}",
-              "type": "string"
-            }
-          ]
-        },
-        "includeOtherFields": true,
-        "options": {}
+        "content": "## 3. Empty document\nIf no text is found, the run stops with an error and nothing is changed.",
+        "height": 110,
+        "width": 300,
+        "color": 7
       },
-      "type": "n8n-nodes-base.set",
-      "typeVersion": 3.4,
+      "id": "7dfb1991-e0d1-41ab-a3f8-68e93f77f06d",
+      "name": "Note: Empty document",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
       "position": [
-        176,
-        0
-      ],
-      "id": "28ea3da1-8c22-46ca-95f1-16be6bf6f71c",
-      "name": "Set source name"
+        -304,
+        336
+      ]
     },
     {
       "parameters": {
-        "method": "DELETE",
-        "url": "https://YOUR_SUPABASE_PROJECT.supabase.co/rest/v1/documents",
-        "authentication": "predefinedCredentialType",
-        "nodeCredentialType": "supabaseApi",
-        "sendQuery": true,
-        "queryParameters": {
-          "parameters": [
-            {
-              "name": "metadata->>file_name",
-              "value": "=eq.{{ $json.source }}"
-            }
-          ]
-        },
-        "options": {}
+        "content": "## AI parts\nEmbeddings model, data loader and text splitter feed the 'Save chunks to Supabase' node. This workflow is inactive and has not been tested yet.",
+        "height": 120,
+        "width": 520,
+        "color": 3
       },
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.4,
+      "id": "4a4c5d50-eefb-48af-b7d7-1e66536a70b0",
+      "name": "Note: AI parts",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
       "position": [
-        368,
-        0
-      ],
-      "id": "54cdd78f-bf5c-4469-b8d9-be26e8789e72",
-      "name": "Delete old chunks",
-      "credentials": {
-        "supabaseApi": {
-          "id": "YOUR_CREDENTIAL_ID",
-          "name": "Your credential"
-        }
-      }
-    },
-    {
-      "parameters": {
-        "mode": "insert",
-        "tableName": {
-          "__rl": true,
-          "value": "documents",
-          "mode": "list",
-          "cachedResultName": "documents"
-        },
-        "options": {
-          "queryName": "match_documents"
-        }
-      },
-      "type": "@n8n/n8n-nodes-langchain.vectorStoreSupabase",
-      "typeVersion": 1.3,
-      "position": [
-        608,
-        -16
-      ],
-      "id": "b8c0f0bf-5f3b-47b7-b7dc-3bc967f148fb",
-      "name": "Save chunks to Supabase",
-      "credentials": {
-        "supabaseApi": {
-          "id": "YOUR_CREDENTIAL_ID",
-          "name": "Your credential"
-        }
-      }
+        208,
+        416
+      ]
     }
   ],
   "connections": {
-    "Embeddings Google Gemini": {
-      "ai_embedding": [
-        [
-          {
-            "node": "Save chunks to Supabase",
-            "type": "ai_embedding",
-            "index": 0
-          }
-        ]
-      ]
-    },
     "Default Data Loader": {
       "ai_document": [
         [
           {
+            "index": 0,
             "node": "Save chunks to Supabase",
-            "type": "ai_document",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Recursive Character Text Splitter": {
-      "ai_textSplitter": [
-        [
-          {
-            "node": "Default Data Loader",
-            "type": "ai_textSplitter",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Upload clinic document": {
-      "main": [
-        [
-          {
-            "node": "Extract text",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Extract text": {
-      "main": [
-        [
-          {
-            "node": "Set source name",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Set source name": {
-      "main": [
-        [
-          {
-            "node": "Delete old chunks",
-            "type": "main",
-            "index": 0
+            "type": "ai_document"
           }
         ]
       ]
@@ -256,9 +310,82 @@
       "main": [
         [
           {
+            "index": 0,
             "node": "Save chunks to Supabase",
-            "type": "main",
-            "index": 0
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Extract text": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Set source name",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Gemini embeddings (pinned model)": {
+      "ai_embedding": [
+        [
+          {
+            "index": 0,
+            "node": "Save chunks to Supabase",
+            "type": "ai_embedding"
+          }
+        ]
+      ]
+    },
+    "Has text?": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Delete old chunks",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "Reject empty document",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Recursive Character Text Splitter": {
+      "ai_textSplitter": [
+        [
+          {
+            "index": 0,
+            "node": "Default Data Loader",
+            "type": "ai_textSplitter"
+          }
+        ]
+      ]
+    },
+    "Set source name": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Has text?",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Upload clinic document": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Extract text",
+            "type": "main"
           }
         ]
       ]
@@ -268,12 +395,8 @@
   "settings": {
     "executionOrder": "v1",
     "binaryMode": "separate",
+    "errorWorkflow": "YOUR_WORKFLOW_ID",
     "availableInMCP": false
   },
-  "versionId": "d465fe51-15d0-452b-8728-362fce5982c7",
-  "meta": {
-    "templateCredsSetupCompleted": true
-  },
-  "id": "pi3zP31Xq8QtQ5BF",
-  "tags": []
+  "nodeGroups": []
 }

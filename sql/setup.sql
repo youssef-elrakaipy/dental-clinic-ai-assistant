@@ -59,8 +59,17 @@ create table if not exists bookings (
   service text,
   start_time timestamptz,
   status text default 'booked',
+  reminder_day_sent_at timestamptz,
+  reminder_2h_sent_at timestamptz,
   created_at timestamptz default now()
 );
+
+-- Already have a bookings table from an earlier version? Run these two lines once:
+alter table bookings add column if not exists reminder_day_sent_at timestamptz;
+alter table bookings add column if not exists reminder_2h_sent_at timestamptz;
+
+-- The chat memory table (n8n_chat_histories) is created automatically by the
+-- n8n Postgres Chat Memory node the first time it runs. Nothing to do here.
 
 -- Row Level Security on. Only the service role key used by n8n can access the data.
 alter table documents enable row level security;

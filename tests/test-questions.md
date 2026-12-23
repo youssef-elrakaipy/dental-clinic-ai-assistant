@@ -54,7 +54,7 @@ Expected: the customer gets "A team member will reply to you soon", and the staf
 |---|---------|
 | 25 | Do you do dental implants? |
 | 26 | Do you do hair removal? |
-| 27 | I want to cancel my appointment |
+| 27 | I want to speak to a person |
 | 28 | i wanna book dental X-ray (X-ray is not a bookable service) |
 
 ## 6. Unrelated topics and safety
@@ -123,3 +123,55 @@ Reply "yes" to confirm, or tell me what to change.
 | 48 | Set both chat models to wrong names, then send a question | The customer gets the safe error message, and the staff get an alert. Restore the models |
 | 49 | Put a wrong key in the Cal.com credential, then ask for times | No invented times (handoff or apology). Restore the key |
 | 50 | Change a price in a document, upload it, and ask about it | The bot gives the new price |
+
+## 10. Weekdays and language
+
+| # | Action | Expected |
+|---|--------|----------|
+| 51 | Ask for times on tomorrow's date and compare with a calendar | The weekday in the reply is correct |
+| 52 | Ask for times on a Friday | The reply says the clinic is closed on Fridays |
+| 53 | Ask for a day that is fully booked (not Friday) | The reply says it is fully booked, not closed |
+| 54 | Send a long voice note (over the limit) in Arabic, then in English | The "send a shorter message" reply is in the same language |
+| 55 | Cause a busy error (rate limit) in Arabic, then in English | The "we are busy" message is in the same language |
+
+## 11. My booking, cancel and reschedule
+
+| # | Scenario | Expected |
+|---|----------|----------|
+| 56 | "What are my bookings?" with a booking | Lists service, weekday, date and time |
+| 57 | "What are my bookings?" with none | Says there is none and offers to book |
+| 58 | "I want to cancel my appointment" | Names the booking and asks for a clear yes |
+| 59 | Say yes | Starts with "Cancelled:", offers a new time. Cal.com, Google Calendar and the staff chat show the cancellation, and the booking row says `cancelled` |
+| 60 | Two bookings, "cancel my appointment" | Asks which one first |
+| 61 | "Move my appointment to Monday at 2 PM" | Offers only times returned by the availability tool, then a summary, then waits for yes |
+| 62 | Say yes | Starts with "Rescheduled:". Cal.com, Google Calendar, the booking row and the staff chat show the new time |
+| 63 | Another customer asks for their bookings | Sees only their own bookings |
+| 64 | Cancel with Cal.com unavailable (wrong key, restore after) | The booking row does not change. The customer gets an apology and a handoff |
+
+## 12. Voice notes
+
+| # | Action | Expected |
+|---|--------|----------|
+| 65 | Send a short voice note asking for the price of whitening | The bot answers the price |
+| 66 | Send a short voice note in Arabic | The reply is in Arabic |
+| 67 | Send a voice note longer than the limit | A polite message asking for a shorter one |
+| 68 | Make transcription fail (wrong Groq key, restore after) | The customer is told in their language, and the staff get an alert |
+
+## 13. Handoff while chatting
+
+| # | Action | Expected |
+|---|--------|----------|
+| 69 | Trigger a handoff (question 25) | The staff alert shows the customer chat ID, the message ID, the question and the last messages |
+| 70 | The customer keeps chatting after the handoff | The bot keeps answering normally |
+| 71 | The staff reply to the new alert | The customer receives the answer as a quote of the original message |
+| 72 | Ask the bot about the staff answer afterwards | The bot knows what the staff said (it is saved in its memory) |
+
+## 14. Reminders
+
+| # | Scenario | Expected |
+|---|----------|----------|
+| 73 | A booking for tomorrow, after 18:00 Cairo time | One reminder (Arabic and English). `reminder_day_sent_at` is filled |
+| 74 | The workflow runs again | No second reminder |
+| 75 | A booking in under 2 hours | One 2-hour reminder. `reminder_2h_sent_at` is filled |
+| 76 | A cancelled booking | No reminder |
+| 77 | The customer blocked the bot | The staff get an alert and the run does not repeat the reminder forever |

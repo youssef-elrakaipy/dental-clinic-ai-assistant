@@ -8,14 +8,14 @@
         ],
         "additionalFields": {}
       },
+      "id": "aa64dd49-813c-4219-90e3-f95abf717c59",
+      "name": "Receive staff reply",
       "type": "n8n-nodes-base.telegramTrigger",
       "typeVersion": 1.2,
       "position": [
-        0,
-        0
+        -848,
+        144
       ],
-      "id": "d8bb15fd-92d9-419e-b497-e95c4c78e79d",
-      "name": "Receive staff reply",
       "credentials": {
         "telegramApi": {
           "id": "YOUR_CREDENTIAL_ID",
@@ -57,14 +57,14 @@
         },
         "options": {}
       },
+      "id": "cd454467-05bc-48bd-a4f8-18c6bf7f327d",
+      "name": "Is help reply?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.3,
       "position": [
-        208,
-        0
-      ],
-      "id": "3fd1eba5-bbdf-40a4-a1d4-70c121a6571e",
-      "name": "Is help reply?"
+        -640,
+        144
+      ]
     },
     {
       "parameters": {
@@ -73,44 +73,51 @@
             {
               "id": "649a7b16-d51c-4c77-864f-7bf763ea1477",
               "name": "customerChatId",
-              "value": "={{ $json.message.reply_to_message.text.match(/Customer chat ID: (\\d+)/)[1] }}",
-              "type": "string"
+              "type": "string",
+              "value": "={{ $json.message.reply_to_message.text.match(/Customer chat ID: (\\d+)/)[1] }}"
             },
             {
               "id": "fe149fda-0330-4fb4-9fd9-128b61e0a8c2",
               "name": "staffAnswer",
-              "value": "={{ $json.message.text }}",
-              "type": "string"
+              "type": "string",
+              "value": "={{ $json.message.text }}"
+            },
+            {
+              "id": "5a7c0de5-0001-4000-8000-0000000000b1",
+              "name": "customerMessageId",
+              "type": "string",
+              "value": "={{ $json.message.reply_to_message.text.match(/Message ID: (\\d+)/)?.[1] ?? '' }}"
             }
           ]
         },
         "options": {}
       },
+      "id": "c225bb99-50de-4222-b43f-14ea23479618",
+      "name": "Get customer chat ID",
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
       "position": [
-        416,
-        -96
-      ],
-      "id": "d3f172bc-2727-4899-a18c-0ebd177cb7bf",
-      "name": "Get customer chat ID"
+        -432,
+        48
+      ]
     },
     {
       "parameters": {
         "chatId": "={{ $json.customerChatId }}",
         "text": "={{ $json.staffAnswer }}",
         "additionalFields": {
-          "appendAttribution": false
+          "appendAttribution": false,
+          "reply_to_message_id": "={{ $json.customerMessageId ? Number($json.customerMessageId) : undefined }}"
         }
       },
+      "id": "d29836ac-85cc-4675-9876-e9dea1a64c8d",
+      "name": "Send answer to customer",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        608,
-        -80
+        -240,
+        64
       ],
-      "id": "32b29f89-9286-4a28-b3f1-bac1e678223b",
-      "name": "Send answer to customer",
       "credentials": {
         "telegramApi": {
           "id": "YOUR_CREDENTIAL_ID",
@@ -127,14 +134,14 @@
           "appendAttribution": false
         }
       },
+      "id": "e68aff89-b1ac-403c-81dc-7a492c8e16f0",
+      "name": "Confirm to staff",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        848,
-        -144
+        0,
+        0
       ],
-      "id": "10a5b759-e9d0-413a-8672-d11d466bd223",
-      "name": "Confirm to staff",
       "credentials": {
         "telegramApi": {
           "id": "YOUR_CREDENTIAL_ID",
@@ -150,14 +157,14 @@
           "appendAttribution": false
         }
       },
+      "id": "a8e4db49-21b9-4d8d-8dff-a0d8fe3d8479",
+      "name": "Explain how to reply",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        416,
-        96
+        -432,
+        240
       ],
-      "id": "8599afa5-1b44-4445-9616-4faebc32ff8d",
-      "name": "Explain how to reply",
       "credentials": {
         "telegramApi": {
           "id": "YOUR_CREDENTIAL_ID",
@@ -173,20 +180,223 @@
           "appendAttribution": false
         }
       },
+      "id": "bf052f69-ad9a-49ee-8ff5-3b56dcd2e78f",
+      "name": "Tell staff delivery failed",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        800,
-        16
+        -48,
+        160
       ],
-      "id": "60502f72-65ce-41de-8556-4bdc71abe39b",
-      "name": "Tell staff delivery failed",
       "credentials": {
         "telegramApi": {
           "id": "YOUR_CREDENTIAL_ID",
           "name": "Your credential"
         }
       }
+    },
+    {
+      "parameters": {
+        "tableId": "conversations",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "chat_id",
+              "fieldValue": "={{ $('Get customer chat ID').first().json.customerChatId }}"
+            },
+            {
+              "fieldId": "user_message",
+              "fieldValue": "[Staff reply]"
+            },
+            {
+              "fieldId": "bot_reply",
+              "fieldValue": "={{ $('Get customer chat ID').first().json.staffAnswer }}"
+            }
+          ]
+        }
+      },
+      "id": "5a7c0de1-3d00-4000-8000-000000000001",
+      "name": "Save staff reply",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -128
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Your credential"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://YOUR_SUPABASE_PROJECT.supabase.co/rest/v1/n8n_chat_histories",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Prefer",
+              "value": "return=minimal"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ session_id: 'chat_' + $('Get customer chat ID').first().json.customerChatId, message: { type: 'ai', content: 'Staff reply: ' + $('Get customer chat ID').first().json.staffAnswer, tool_calls: [], additional_kwargs: {}, response_metadata: {}, invalid_tool_calls: [] } }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "5a7c0de4-0001-4000-8000-000000000001",
+      "name": "Save staff reply to bot memory",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "alwaysOutputData": true,
+      "position": [
+        240,
+        -128
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Your credential"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "5a7c0de4-0002-4000-8000-0000000000a1",
+              "leftValue": "={{ $json.code === undefined }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              },
+              "rightValue": ""
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          }
+        },
+        "options": {}
+      },
+      "id": "5a7c0de4-0001-4000-8000-000000000002",
+      "name": "Saved to memory?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        464,
+        -128
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_STAFF_CHAT_ID",
+        "text": "=⚠️ Your reply reached the customer, but it could not be saved to the bot's memory, so the bot may not know what you said.\nChat ID: {{ $('Get customer chat ID').first().json.customerChatId }}\nDatabase said: {{ $json.message ?? 'unknown' }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "5a7c0de4-0001-4000-8000-000000000003",
+      "name": "Alert staff: memory not saved",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        688,
+        -64
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Your credential"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "content": "## Note: Save staff reply to bot memory\nAfter the reply reaches the customer, it is also saved in the bot's chat memory (n8n_chat_histories, session 'chat_<id>'), as a message starting with 'Staff reply:'. The bot then knows what staff said. If saving fails, staff get an alert; the customer is not affected.",
+        "height": 150,
+        "width": 560,
+        "color": 7
+      },
+      "id": "5a7c0de4-0001-4000-8000-000000000004",
+      "name": "Note: Bot memory",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        224,
+        -304
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 1. Receive and check\nTelegram trigger (staff bot). Only a reply to a bot alert that contains 'Customer chat ID:', sent from the staff chat, is treated as an answer for a customer.",
+        "height": 110,
+        "width": 640,
+        "color": 5
+      },
+      "id": "b84ae047-4e0b-43bd-b69c-f9ee9e96c752",
+      "name": "Note: Receive and check",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -880,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 2. Deliver the answer\nSends the staff text to the customer as a quote of the original question (Message ID). Then: confirm to staff, save to conversations, and save to the bot's chat memory.",
+        "width": 420,
+        "color": 4
+      },
+      "id": "b421a311-502e-455a-89a6-417db12d0161",
+      "name": "Note: Deliver the answer",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -464,
+        -208
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 3. Other messages and failures\nIf staff write without replying to an alert, they get a short how-to. If delivery to the customer fails, staff are told. Text replies only for now (voice or photo replies are not handled).",
+        "height": 130,
+        "width": 560,
+        "color": 7
+      },
+      "id": "2e9d3b9a-168f-4494-9989-0654bd021c93",
+      "name": "Note: Not a reply or failed",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -480,
+        368
+      ]
     }
   ],
   "connections": {
@@ -237,6 +447,16 @@
             "node": "Confirm to staff",
             "type": "main",
             "index": 0
+          },
+          {
+            "node": "Save staff reply",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Save staff reply to bot memory",
+            "type": "main",
+            "index": 0
           }
         ],
         [
@@ -247,21 +467,39 @@
           }
         ]
       ]
+    },
+    "Save staff reply to bot memory": {
+      "main": [
+        [
+          {
+            "node": "Saved to memory?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Saved to memory?": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Alert staff: memory not saved",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
-  "active": true,
+  "active": false,
   "settings": {
     "executionOrder": "v1",
     "binaryMode": "separate",
     "availableInMCP": false,
     "timeSavedMode": "fixed",
-    "errorWorkflow": "1a0tuNEDMTM1TmmV",
+    "errorWorkflow": "YOUR_WORKFLOW_ID",
     "callerPolicy": "workflowsFromSameOwner"
   },
-  "versionId": "b72d0eeb-d765-48d1-a9a9-681c46fda52a",
-  "meta": {
-    "templateCredsSetupCompleted": true
-  },
-  "id": "OOPIJJqFZk4BRiLQ",
-  "tags": []
+  "nodeGroups": []
 }

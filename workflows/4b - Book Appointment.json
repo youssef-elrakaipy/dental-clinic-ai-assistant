@@ -29,27 +29,27 @@
           ]
         }
       },
+      "id": "1543d3b8-ece5-46db-9678-407e4c84f47e",
+      "name": "Receive booking",
       "type": "n8n-nodes-base.executeWorkflowTrigger",
       "typeVersion": 1.1,
       "position": [
-        0,
-        0
-      ],
-      "id": "87f4028d-dcb2-44bc-b8d3-76517a189919",
-      "name": "Receive booking"
+        -1040,
+        192
+      ]
     },
     {
       "parameters": {
         "jsCode": "const map = {\n  'teeth whitening': 'teeth-whitening', 'whitening': 'teeth-whitening',\n  'check-up': 'check-up', 'checkup': 'check-up', 'check up': 'check-up',\n  'cleaning': 'cleaning', 'scaling': 'cleaning',\n  'filling': 'filling',\n  'root canal': 'root-canal',\n  'tooth extraction': 'tooth-extraction', 'extraction': 'tooth-extraction',\n  'dental crown': 'dental-crown', 'crown': 'dental-crown',\n  'braces consultation': 'braces-consultation', 'braces': 'braces-consultation'\n};\nconst labels = {\n  'teeth-whitening': 'Teeth Whitening', 'check-up': 'Check-up', 'cleaning': 'Cleaning',\n  'filling': 'Filling', 'root-canal': 'Root Canal', 'tooth-extraction': 'Tooth Extraction',\n  'dental-crown': 'Dental Crown', 'braces-consultation': 'Braces Consultation'\n};\n\n// Convert a Cairo date and time to UTC. This also works in summer time.\nfunction cairoToUtc(day, time) {\n  const [y, m, d] = day.split('-').map(Number);\n  const [hh, mm] = time.split(':').map(Number);\n  const guess = Date.UTC(y, m - 1, d, hh, mm);\n  const offsetAt = (ts) => {\n    const parts = new Intl.DateTimeFormat('en-US', {\n      timeZone: 'Africa/Cairo', hourCycle: 'h23',\n      year: 'numeric', month: '2-digit', day: '2-digit',\n      hour: '2-digit', minute: '2-digit', second: '2-digit'\n    }).formatToParts(new Date(ts));\n    const p = Object.fromEntries(parts.map(x => [x.type, x.value]));\n    return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) - ts;\n  };\n  let utc = guess - offsetAt(guess);\n  utc = guess - offsetAt(utc);\n  return new Date(utc).toISOString();\n}\n\nreturn $input.all().map(item => {\n  const j = item.json;\n  const service = String(j.service ?? '').toLowerCase().trim();\n  const slug = map[service] ?? '';\n  const day = String(j.day ?? '').trim();\n  const time = String(j.time ?? '').trim().padStart(5, '0');\n  const name = String(j.name ?? '').trim();\n  const email = String(j.email ?? '').trim();\n  const chat_id = String(j.chat_id ?? '').trim();\n\n  // Phone: remove spaces, then turn Egyptian numbers into international format\n  let phone = String(j.phone ?? '').replace(/[\\s\\-()]/g, '');\n  if (phone.startsWith('00')) phone = '+' + phone.slice(2);\n  if (/^01\\d{9}$/.test(phone)) phone = '+2' + phone;\n  else if (/^20\\d{10}$/.test(phone)) phone = '+' + phone;\n\n  const dayOk = /^\\d{4}-\\d{2}-\\d{2}$/.test(day) && !isNaN(new Date(day + 'T00:00:00Z').getTime());\n  const timeOk = /^([01]\\d|2[0-3]):[0-5]\\d$/.test(time);\n\n  let error = '';\n  if (!slug) error = 'This service cannot be booked automatically. For any other service, reply with the single word HANDOFF.';\n  else if (!dayOk) error = 'The day must be in YYYY-MM-DD format. Convert it using the current date, then call the tool again.';\n  else if (!timeOk) error = 'The time must be in HH:MM format, for example 14:30. Use one of the times from check_availability.';\n  else if (name.length < 2 || name.length > 80) error = 'The name is missing or not valid. Ask the customer for their full name.';\n  else if (!/^\\+\\d{10,15}$/.test(phone)) error = 'The phone number is not valid. Ask the customer for a valid phone number.';\n  else if (email && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) error = 'The email is not valid. Ask again, or continue without an email.';\n\n  let calBody = {};\n  let startUtc = '';\n  if (!error) {\n    startUtc = cairoToUtc(day, time);\n    calBody = {\n      start: startUtc,\n      eventTypeSlug: slug,\n      username: 'YOUR_CALCOM_USERNAME',\n      attendee: {\n        name,\n        timeZone: 'Africa/Cairo',\n        phoneNumber: phone,\n        language: 'en',\n        ...(email ? { email } : {})\n      }\n    };\n  }\n\n  return { json: { error, service, slug, label: labels[slug] ?? '', day, time, name, phone, email, chat_id, startUtc, calBody } };\n});"
       },
+      "id": "a9c6aff5-ed2b-43ab-9143-87da09ef2af8",
+      "name": "Prepare booking",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        208,
-        0
-      ],
-      "id": "b9546cac-81a7-4432-9aad-f854a62f7fc1",
-      "name": "Prepare booking"
+        -832,
+        192
+      ]
     },
     {
       "parameters": {
@@ -76,14 +76,14 @@
         },
         "options": {}
       },
+      "id": "532dd87c-170c-44f9-a8db-c6fda878cd1e",
+      "name": "Valid booking?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.3,
       "position": [
-        416,
-        0
-      ],
-      "id": "3c5bfc3b-2561-47f5-bb95-8296f8db8d52",
-      "name": "Valid booking?"
+        -624,
+        192
+      ]
     },
     {
       "parameters": {
@@ -111,14 +111,14 @@
           }
         }
       },
+      "id": "e8feb7e5-b648-4a24-9b5d-ea96391d18a5",
+      "name": "Create booking",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.4,
       "position": [
-        624,
-        -96
+        -416,
+        96
       ],
-      "id": "54f0670d-3c7f-4732-b77b-b4ee63424c06",
-      "name": "Create booking",
       "credentials": {
         "httpHeaderAuth": {
           "id": "YOUR_CREDENTIAL_ID",
@@ -151,14 +151,14 @@
         },
         "options": {}
       },
+      "id": "db79546f-525d-4efe-8859-7ed9bad6f155",
+      "name": "Booked?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.3,
       "position": [
-        832,
-        -96
-      ],
-      "id": "b251d2bd-f592-4c87-b1aa-ba402f276693",
-      "name": "Booked?"
+        -208,
+        96
+      ]
     },
     {
       "parameters": {
@@ -196,14 +196,14 @@
           ]
         }
       },
+      "id": "3d02f62a-cc30-4c97-bd39-dc0c38abb3b7",
+      "name": "Save booking",
       "type": "n8n-nodes-base.supabase",
       "typeVersion": 1,
       "position": [
-        1040,
-        -192
+        0,
+        0
       ],
-      "id": "fff02744-ef1d-496f-a9db-1e9b5c97c395",
-      "name": "Save booking",
       "credentials": {
         "supabaseApi": {
           "id": "YOUR_CREDENTIAL_ID",
@@ -220,14 +220,14 @@
           "appendAttribution": false
         }
       },
+      "id": "a9cada37-2081-4185-9a03-eab3fcfcac54",
+      "name": "Notify staff about booking",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        1248,
-        -192
+        208,
+        0
       ],
-      "id": "45b9c9d1-1efb-473c-adb1-966c779181f5",
-      "name": "Notify staff about booking",
       "credentials": {
         "telegramApi": {
           "id": "YOUR_CREDENTIAL_ID",
@@ -250,14 +250,14 @@
         },
         "options": {}
       },
+      "id": "196c742c-ed10-4c65-a94b-bafb720d1461",
+      "name": "Result booked",
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
       "position": [
-        1456,
-        -192
-      ],
-      "id": "6e5e7944-791a-4314-be5f-703b0ae23e48",
-      "name": "Result booked"
+        416,
+        0
+      ]
     },
     {
       "parameters": {
@@ -273,14 +273,14 @@
         },
         "options": {}
       },
+      "id": "b500134a-dcfc-4482-86e9-af5b7868643d",
+      "name": "Result not booked",
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
       "position": [
-        1040,
-        0
-      ],
-      "id": "bbbed667-c3aa-4545-9ec3-cb51caeecb85",
-      "name": "Result not booked"
+        0,
+        192
+      ]
     },
     {
       "parameters": {
@@ -296,14 +296,78 @@
         },
         "options": {}
       },
+      "id": "e979bca0-3ef8-4003-9c42-54c55934fa64",
+      "name": "Return problem",
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
       "position": [
-        624,
-        96
-      ],
-      "id": "b4773bea-86eb-44ae-9480-9122c70c526d",
-      "name": "Return problem"
+        -416,
+        288
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 1. Check the booking\nCalled by the chat agent (book_appointment). Cleans name, phone, email, service and time, and checks nothing is missing.",
+        "height": 120,
+        "width": 460,
+        "color": 5
+      },
+      "id": "1bfcb004-633c-4118-97e9-7c80951f79f4",
+      "name": "Note: Check the booking",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -1056,
+        32
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 2. Create in Cal.com\nCreates the booking in Cal.com (syncs to Google Calendar). If it fails (slot taken, etc.) the agent gets a clear result and offers other times.",
+        "height": 150,
+        "width": 480,
+        "color": 4
+      },
+      "id": "9c0a4d75-6af0-4643-bea3-5a9f1fd46544",
+      "name": "Note: Create in Cal.com",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -400,
+        -192
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 3. Save and notify\nSaves the booking in Supabase (status booked) and sends staff a Telegram message. Returns the confirmation to the agent.",
+        "height": 150,
+        "width": 560,
+        "color": 2
+      },
+      "id": "6aa780b0-c84c-4a58-9186-431db87805a2",
+      "name": "Note: Save and notify",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        96,
+        -192
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 4. Failure paths\nInvalid details or a failed Cal.com booking return a problem message to the agent. Nothing is saved in those cases.",
+        "height": 120,
+        "width": 640,
+        "color": 7
+      },
+      "id": "3834599c-c968-45ea-96cb-42213ce7dfda",
+      "name": "Note: Failure paths",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -432,
+        400
+      ]
     }
   ],
   "connections": {
@@ -399,19 +463,14 @@
       ]
     }
   },
-  "active": true,
+  "active": false,
   "settings": {
     "executionOrder": "v1",
     "binaryMode": "separate",
     "availableInMCP": false,
     "timeSavedMode": "fixed",
-    "errorWorkflow": "1a0tuNEDMTM1TmmV",
+    "errorWorkflow": "YOUR_WORKFLOW_ID",
     "callerPolicy": "workflowsFromSameOwner"
   },
-  "versionId": "525e9c27-a2b1-402d-8194-fb1bf81432cd",
-  "meta": {
-    "templateCredsSetupCompleted": true
-  },
-  "id": "ZaB5cA6UDZtWsMSR",
-  "tags": []
+  "nodeGroups": []
 }

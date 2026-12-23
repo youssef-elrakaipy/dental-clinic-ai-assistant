@@ -1,0 +1,378 @@
+{
+  "name": "6 - Appointment Reminders",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 30
+            }
+          ]
+        }
+      },
+      "id": "60000000-0000-4000-8000-000000000001",
+      "name": "Every 30 minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -896,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://YOUR_SUPABASE_PROJECT.supabase.co/rest/v1/bookings?select=cal_booking_uid,chat_id,service,start_time,reminder_day_sent_at,reminder_2h_sent_at&status=eq.booked&start_time=gt.{{ $now.toUTC().toISO() }}&start_time=lt.{{ $now.plus({ hours: 40 }).toUTC().toISO() }}&order=start_time.asc&limit=200",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "60000000-0000-4000-8000-000000000002",
+      "name": "Find upcoming bookings",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        -672,
+        208
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Your credential"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Decide which reminders are due now. Two kinds:\n//  day = evening before (from 18:00 Cairo time, for bookings on tomorrow's Cairo date)\n//  2h  = within the next 2 hours\nconst DAY_REMINDER_FROM_HOUR = 18;\n\nconst rows = $input.all().map(i => i.json);\n// The database answered with an error instead of a list: stop, so the error alert fires and nobody gets a wrong message.\nconst bad = rows.find(r => r.message && r.code && !r.cal_booking_uid);\nif (bad) throw new Error('Could not read bookings for reminders: ' + String(bad.message).slice(0, 200));\n\nconst now = new Date();\nconst cairoDate = (d) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);\nconst cairoTime = (d) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d);\nconst cairoHour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', hour: '2-digit', hourCycle: 'h23' }).format(now));\nconst wdEn = (d) => new Intl.DateTimeFormat('en-US', { timeZone: 'Africa/Cairo', weekday: 'long' }).format(d);\nconst wdAr = (d) => new Intl.DateTimeFormat('ar-EG', { timeZone: 'Africa/Cairo', weekday: 'long' }).format(d);\nconst tomorrow = cairoDate(new Date(now.getTime() + 24 * 3600 * 1000));\n\nconst out = [];\nfor (const r of rows.filter(x => x.cal_booking_uid && x.chat_id)) {\n  const start = new Date(r.start_time);\n  const hoursLeft = (start.getTime() - now.getTime()) / 3600000;\n  const date = cairoDate(start), time = cairoTime(start);\n  const label = r.service + ' on ' + wdEn(start) + ' ' + date + ' at ' + time;\n  const footer = '\\nTo cancel or change it, just reply here. Clinic phone: 03-555-0199\\nلإلغاء الموعد أو تغييره، فقط ردّ هنا. هاتف العيادة: 03-555-0199';\n\n  if (hoursLeft > 0 && hoursLeft <= 2 && !r.reminder_2h_sent_at) {\n    out.push({ json: { uid: r.cal_booking_uid, chat_id: String(r.chat_id), kind: '2h', field: 'reminder_2h_sent_at', label,\n      text: 'Reminder from Smile Dental Clinic: your ' + r.service + ' appointment is today at ' + time + ' (Cairo time).\\nتذكير من عيادة سمايل: موعدك (' + r.service + ') اليوم الساعة ' + time + ' بتوقيت القاهرة.' + footer } });\n  } else if (cairoHour >= DAY_REMINDER_FROM_HOUR && date === tomorrow && !r.reminder_day_sent_at) {\n    out.push({ json: { uid: r.cal_booking_uid, chat_id: String(r.chat_id), kind: 'day', field: 'reminder_day_sent_at', label,\n      text: 'Reminder from Smile Dental Clinic: you have a ' + r.service + ' appointment tomorrow, ' + wdEn(start) + ' ' + date + ' at ' + time + ' (Cairo time), Smouha, Alexandria.\\nتذكير من عيادة سمايل: لديك موعد (' + r.service + ') غدًا ' + wdAr(start) + ' ' + date + ' الساعة ' + time + ' بتوقيت القاهرة، سموحة، الإسكندرية.' + footer } });\n  }\n}\nreturn out;"
+      },
+      "id": "60000000-0000-4000-8000-000000000003",
+      "name": "Build reminders",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -464,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $json.text }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "60000000-0000-4000-8000-000000000004",
+      "name": "Send reminder",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -240,
+        208
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Your credential"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_STAFF_CHAT_ID",
+        "text": "=⚠️ Reminder not delivered ({{ $('Build reminders').item.json.kind }})\n{{ $('Build reminders').item.json.label }}\nChat ID: {{ $('Build reminders').item.json.chat_id }}\nReason: {{ $json.error?.message ?? 'unknown' }}\nIt will not be retried. Contact the customer if needed.",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "60000000-0000-4000-8000-000000000005",
+      "name": "Alert staff: not delivered",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -16,
+        368
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Your credential"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "=https://YOUR_SUPABASE_PROJECT.supabase.co/rest/v1/bookings?cal_booking_uid=eq.{{ $('Build reminders').item.json.uid }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Prefer",
+              "value": "return=minimal"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ [$('Build reminders').item.json.field]: new Date().toISOString() }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "60000000-0000-4000-8000-000000000006",
+      "name": "Mark reminder done",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "alwaysOutputData": true,
+      "position": [
+        208,
+        208
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Your credential"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "60a00000-0000-4000-8000-0000000000a1",
+              "leftValue": "={{ $json.code === undefined }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              },
+              "rightValue": ""
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          }
+        },
+        "options": {}
+      },
+      "id": "60000000-0000-4000-8000-000000000007",
+      "name": "Marked ok?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        416,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_STAFF_CHAT_ID",
+        "text": "=⚠️ A reminder was sent but could not be marked as sent, so it may be sent again in 30 minutes.\nChat ID: {{ $('Build reminders').item.json.chat_id }}\nDatabase said: {{ $json.message ?? 'unknown' }}\nCheck the reminder columns in the bookings table, or turn this workflow off.",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "60000000-0000-4000-8000-000000000008",
+      "name": "Alert staff: marking failed",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        640,
+        304
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Your credential"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "content": "## 1. Find bookings due\nRuns every 30 minutes. Reads 'booked' appointments in the next 40 hours. Only works while n8n is running.",
+        "height": 150,
+        "width": 500,
+        "color": 5
+      },
+      "id": "3b05fa16-0dbd-4c99-9835-8ca7e9809f45",
+      "name": "Note: Find bookings due",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -912,
+        48
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 2. Send reminder\nTwo reminders per booking: the evening before (after 18:00 Cairo) and 2 hours before. Text is in Arabic and English. Skips ones already sent.",
+        "height": 150,
+        "width": 520,
+        "color": 4
+      },
+      "id": "50c591d2-595f-4c02-8d4f-34b5b9ef357c",
+      "name": "Note: Send reminder",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -400,
+        48
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 3. Mark as sent\nWrites the sent time on the booking row so the same reminder is never sent twice.",
+        "height": 140,
+        "width": 560,
+        "color": 2
+      },
+      "id": "2b8a18a3-39d3-4440-b95a-a3418924a61c",
+      "name": "Note: Mark as sent",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        144,
+        48
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 4. Alerts\nIf Telegram cannot deliver a reminder, or the 'sent' mark fails, staff get a Telegram alert.",
+        "height": 140,
+        "width": 760,
+        "color": 7
+      },
+      "id": "040cf608-efa2-498c-8265-f8660b7ad7be",
+      "name": "Note: Alerts",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -64,
+        496
+      ]
+    }
+  ],
+  "connections": {
+    "Alert staff: not delivered": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Mark reminder done",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Build reminders": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Send reminder",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Every 30 minutes": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Find upcoming bookings",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Find upcoming bookings": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Build reminders",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Mark reminder done": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Marked ok?",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Marked ok?": {
+      "main": [
+        [],
+        [
+          {
+            "index": 0,
+            "node": "Alert staff: marking failed",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Send reminder": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Mark reminder done",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "Alert staff: not delivered",
+            "type": "main"
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "errorWorkflow": "YOUR_WORKFLOW_ID",
+    "availableInMCP": false
+  },
+  "nodeGroups": []
+}

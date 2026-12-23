@@ -1,0 +1,890 @@
+{
+  "name": "4c - Manage Booking",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "action"
+            },
+            {
+              "name": "chat_id"
+            },
+            {
+              "name": "current_day"
+            },
+            {
+              "name": "new_day"
+            },
+            {
+              "name": "new_time"
+            }
+          ]
+        }
+      },
+      "id": "4c000000-0000-4000-8000-000000000001",
+      "name": "Receive request",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -1200,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Convert a Cairo date and time to UTC. Also correct in summer time.\nfunction cairoToUtc(day, time) {\n  const [y, m, d] = day.split('-').map(Number);\n  const [hh, mm] = time.split(':').map(Number);\n  const guess = Date.UTC(y, m - 1, d, hh, mm);\n  const offsetAt = (ts) => {\n    const parts = new Intl.DateTimeFormat('en-US', {\n      timeZone: 'Africa/Cairo', hourCycle: 'h23',\n      year: 'numeric', month: '2-digit', day: '2-digit',\n      hour: '2-digit', minute: '2-digit', second: '2-digit'\n    }).formatToParts(new Date(ts));\n    const p = Object.fromEntries(parts.map(x => [x.type, x.value]));\n    return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) - ts;\n  };\n  let utc = guess - offsetAt(guess);\n  utc = guess - offsetAt(utc);\n  return new Date(utc).toISOString();\n}\n\nreturn $input.all().map(item => {\n  const j = item.json;\n  const action = String(j.action ?? '').toLowerCase().trim();\n  const chat_id = String(j.chat_id ?? '').trim();\n  const current_day = String(j.current_day ?? '').trim();\n  const new_day = String(j.new_day ?? '').trim();\n  const new_time = String(j.new_time ?? '').trim().padStart(5, '0');\n  const dayOk = (d) => /^\\d{4}-\\d{2}-\\d{2}$/.test(d) && !isNaN(new Date(d + 'T00:00:00Z').getTime());\n  const timeOk = /^([01]\\d|2[0-3]):[0-5]\\d$/.test(new_time);\n\n  let error = '';\n  if (!['list', 'cancel', 'reschedule'].includes(action)) error = 'The action must be list, cancel or reschedule.';\n  else if (!/^\\d{5,15}$/.test(chat_id)) error = 'Booking failed: the customer chat ID is missing or not valid.';\n  else if (current_day && !dayOk(current_day)) error = 'current_day must be in YYYY-MM-DD format, or empty.';\n  else if (action === 'reschedule' && !dayOk(new_day)) error = 'new_day must be in YYYY-MM-DD format. Convert it using the current date, then call the tool again.';\n  else if (action === 'reschedule' && !timeOk) error = 'new_time must be in HH:MM format, for example 14:30. Use one of the times from check_availability.';\n\n  let newStartUtc = '';\n  if (!error && action === 'reschedule') {\n    newStartUtc = cairoToUtc(new_day, new_time);\n    if (new Date(newStartUtc).getTime() <= Date.now()) error = 'That new time is in the past. Ask the customer for a future time and check availability.';\n  }\n\n  return { json: { error, action, chat_id, current_day, new_day, new_time, newStartUtc, nowIso: new Date().toISOString() } };\n});"
+      },
+      "id": "4c000000-0000-4000-8000-000000000002",
+      "name": "Prepare request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -976,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "4c0a0000-0000-4000-8000-0000000000a1",
+              "leftValue": "={{ $json.error }}",
+              "operator": {
+                "operation": "empty",
+                "singleValue": true,
+                "type": "string"
+              },
+              "rightValue": ""
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          }
+        },
+        "options": {}
+      },
+      "id": "4c000000-0000-4000-8000-000000000003",
+      "name": "Valid request?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -752,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://YOUR_SUPABASE_PROJECT.supabase.co/rest/v1/bookings?select=cal_booking_uid,service,start_time,name&chat_id=eq.{{ $json.chat_id }}&status=eq.booked&start_time=gt.{{ $json.nowIso }}&order=start_time.asc&limit=10",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "4c000000-0000-4000-8000-000000000004",
+      "name": "Find bookings",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "alwaysOutputData": true,
+      "position": [
+        -544,
+        128
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Your credential"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Change this to block changes close to the appointment, for example 24 (hours). 0 means no limit.\nconst MIN_HOURS_BEFORE = 0;\n\nconst req = $('Prepare request').first().json;\nconst items = $input.all().map(i => i.json);\n\nconst fmtDate = (iso) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso));\nconst fmtTime = (iso) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso));\nconst fmtWd = (iso) => new Intl.DateTimeFormat('en-US', { timeZone: 'Africa/Cairo', weekday: 'long' }).format(new Date(iso));\nconst out = (o) => [{ json: { action: req.action, ...o } }];\n\n// The database answered with an error instead of a list\nconst bad = items.find(i => i.message && i.code && !i.cal_booking_uid);\nif (bad) return out({ hasSelection: false, result: 'Booking failed: could not read the bookings (' + String(bad.message).slice(0, 120) + '). Do NOT guess. Apologize and reply with the single word HANDOFF.' });\n\nconst rows = items.filter(i => i.cal_booking_uid).map(i => ({ uid: i.cal_booking_uid, service: i.service, start: i.start_time, day: fmtDate(i.start_time), wd: fmtWd(i.start_time), time: fmtTime(i.start_time) }));\nconst describe = (r) => r.service + ' on ' + r.wd + ' ' + r.day + ' at ' + r.time + ' (Cairo time)';\n\nif (rows.length === 0) return out({ hasSelection: false, result: 'This customer has no upcoming booking. Tell them so. Do not invent one.' });\nif (req.action === 'list') return out({ hasSelection: false, result: 'Upcoming bookings: ' + rows.map((r, i) => (i + 1) + ') ' + describe(r)).join('; ') + '.' });\n\nconst matches = req.current_day ? rows.filter(r => r.day === req.current_day) : rows;\nif (matches.length === 0) return out({ hasSelection: false, result: 'There is no booking on ' + req.current_day + '. The upcoming bookings are: ' + rows.map(describe).join('; ') + '. Ask which one the customer means.' });\nif (matches.length > 1) return out({ hasSelection: false, result: 'The customer has several bookings: ' + matches.map(describe).join('; ') + '. Ask which one (the date), then call the tool again with current_day.' });\n\nconst sel = matches[0];\nconst hoursLeft = (new Date(sel.start).getTime() - Date.now()) / 3600000;\nif (hoursLeft < MIN_HOURS_BEFORE) return out({ hasSelection: false, result: 'Too late to change this booking online (' + describe(sel) + '). Apologize and reply with the single word HANDOFF.' });\n\nreturn out({ hasSelection: true, selected: { ...sel, label: describe(sel) } });"
+      },
+      "id": "4c000000-0000-4000-8000-000000000005",
+      "name": "Pick booking",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -320,
+        128
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "4c0a0000-0000-4000-8000-0000000000a2",
+              "leftValue": "={{ $json.hasSelection === true }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              },
+              "rightValue": ""
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          }
+        },
+        "options": {}
+      },
+      "id": "4c000000-0000-4000-8000-000000000006",
+      "name": "Booking selected?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -96,
+        128
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "4c0a0000-0000-4000-8000-0000000000a3",
+              "leftValue": "={{ $json.action }}",
+              "operator": {
+                "name": "filter.operator.equals",
+                "operation": "equals",
+                "type": "string"
+              },
+              "rightValue": "cancel"
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          }
+        },
+        "options": {}
+      },
+      "id": "4c000000-0000-4000-8000-000000000007",
+      "name": "Cancel or reschedule?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        128,
+        48
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.cal.com/v2/bookings/{{ $('Pick booking').first().json.selected.uid }}/cancel",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "cal-api-version",
+              "value": "2026-02-25"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ cancellationReason: 'Cancelled by customer via Telegram' }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "4c000000-0000-4000-8000-000000000008",
+      "name": "Cancel in Cal.com",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        336,
+        -64
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Your credential"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "4c0a0000-0000-4000-8000-0000000000a4",
+              "leftValue": "={{ $json.status }}",
+              "operator": {
+                "name": "filter.operator.equals",
+                "operation": "equals",
+                "type": "string"
+              },
+              "rightValue": "success"
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          }
+        },
+        "options": {}
+      },
+      "id": "4c000000-0000-4000-8000-000000000009",
+      "name": "Cancelled?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        560,
+        -64
+      ]
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "=https://YOUR_SUPABASE_PROJECT.supabase.co/rest/v1/bookings?cal_booking_uid=eq.{{ $('Pick booking').first().json.selected.uid }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Prefer",
+              "value": "return=minimal"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ status: 'cancelled' }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "4c000000-0000-4000-8000-000000000010",
+      "name": "Mark cancelled",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "alwaysOutputData": true,
+      "position": [
+        784,
+        -144
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Your credential"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_STAFF_CHAT_ID",
+        "text": "=❌ Booking cancelled by the customer\n{{ $('Pick booking').first().json.selected.label }}\nCustomer chat ID: {{ $('Prepare request').first().json.chat_id }}\nCal.com ref: {{ $('Pick booking').first().json.selected.uid }}\n{{ $('Mark cancelled').first().json.code ? '⚠️ Not updated in the database' : '' }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "4c000000-0000-4000-8000-000000000011",
+      "name": "Notify staff: cancelled",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1008,
+        -144
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Your credential"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "4c0b0000-0000-4000-8000-0000000000b1",
+              "name": "result",
+              "type": "string",
+              "value": "=Cancelled: {{ $('Pick booking').first().json.selected.label }}. Reply in one short message that the booking is cancelled, and offer to book a new time. Do not say that the team will confirm."
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "4c000000-0000-4000-8000-000000000012",
+      "name": "Result cancelled",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1216,
+        -144
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "4c0b0000-0000-4000-8000-0000000000b2",
+              "name": "result",
+              "type": "string",
+              "value": "=Booking failed: the cancellation was not completed ({{ $json.error?.message ?? $json.message ?? 'unknown problem' }}). Do NOT say that it is cancelled. Apologize and reply with the single word HANDOFF."
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "4c000000-0000-4000-8000-000000000013",
+      "name": "Result cancel failed",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        784,
+        16
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.cal.com/v2/bookings/{{ $('Pick booking').first().json.selected.uid }}/reschedule",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "cal-api-version",
+              "value": "2026-02-25"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ start: $('Prepare request').first().json.newStartUtc, reschedulingReason: 'Rescheduled by customer via Telegram' }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "4c000000-0000-4000-8000-000000000014",
+      "name": "Reschedule in Cal.com",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        336,
+        240
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Your credential"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "4c0a0000-0000-4000-8000-0000000000a5",
+              "leftValue": "={{ $json.status }}",
+              "operator": {
+                "name": "filter.operator.equals",
+                "operation": "equals",
+                "type": "string"
+              },
+              "rightValue": "success"
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          }
+        },
+        "options": {}
+      },
+      "id": "4c000000-0000-4000-8000-000000000015",
+      "name": "Rescheduled?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        560,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "=https://YOUR_SUPABASE_PROJECT.supabase.co/rest/v1/bookings?cal_booking_uid=eq.{{ $('Pick booking').first().json.selected.uid }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Prefer",
+              "value": "return=minimal"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ cal_booking_uid: $('Reschedule in Cal.com').first().json.data?.uid ?? $('Pick booking').first().json.selected.uid, start_time: $('Prepare request').first().json.newStartUtc }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "4c000000-0000-4000-8000-000000000016",
+      "name": "Update booking row",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "alwaysOutputData": true,
+      "position": [
+        784,
+        160
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Your credential"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_STAFF_CHAT_ID",
+        "text": "=🔁 Booking rescheduled by the customer\nWas: {{ $('Pick booking').first().json.selected.label }}\nNow: {{ $('Prepare request').first().json.new_day }} at {{ $('Prepare request').first().json.new_time }} (Cairo time)\nCustomer chat ID: {{ $('Prepare request').first().json.chat_id }}\nCal.com ref: {{ $('Reschedule in Cal.com').first().json.data?.uid ?? 'not returned, check Cal.com' }}\n{{ $('Update booking row').first().json.code ? '⚠️ Not updated in the database' : '' }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "4c000000-0000-4000-8000-000000000017",
+      "name": "Notify staff: rescheduled",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1008,
+        160
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Your credential"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "4c0b0000-0000-4000-8000-0000000000b3",
+              "name": "result",
+              "type": "string",
+              "value": "=Rescheduled: {{ $('Pick booking').first().json.selected.service }} moved from {{ $('Pick booking').first().json.selected.day }} at {{ $('Pick booking').first().json.selected.time }} to {{ $('Prepare request').first().json.new_day }} at {{ $('Prepare request').first().json.new_time }} (Cairo time). Reply in one short message with the new date and time. Do not say that the team will confirm."
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "4c000000-0000-4000-8000-000000000018",
+      "name": "Result rescheduled",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1216,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "4c0b0000-0000-4000-8000-0000000000b4",
+              "name": "result",
+              "type": "string",
+              "value": "=Booking failed: the appointment was NOT changed ({{ $json.error?.message ?? $json.message ?? 'unknown problem' }}). Do NOT say that it was rescheduled. Apologize, call check_availability again and offer other free times."
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "4c000000-0000-4000-8000-000000000019",
+      "name": "Result reschedule failed",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        784,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "4c0b0000-0000-4000-8000-0000000000b5",
+              "name": "result",
+              "type": "string",
+              "value": "={{ $json.result ?? $json.error }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "4c000000-0000-4000-8000-000000000020",
+      "name": "Return result",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -544,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 1. Check the request\nCalled by the chat agent (my_booking). Actions: list, cancel, reschedule. Needs the customer's chat ID; reschedule also needs the new day and time.",
+        "height": 110,
+        "width": 700,
+        "color": 5
+      },
+      "id": "20ca1a1e-bbf2-462d-9931-bd256c7c2c46",
+      "name": "Note: Check the request",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -1216,
+        64
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 2. Find the booking\nReads this customer's upcoming 'booked' rows from Supabase and picks the one to change (or lists them with weekday). Returns a message if none is found.",
+        "width": 520,
+        "color": 4
+      },
+      "id": "685e514f-1b8b-4190-8a29-4b2ed626480d",
+      "name": "Note: Find the booking",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -560,
+        -96
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 3. Cancel\nCancels in Cal.com (Google Calendar syncs), marks the row 'cancelled', alerts staff, returns 'Cancelled:'. If Cal.com fails, the row is NOT changed.",
+        "height": 130,
+        "width": 940,
+        "color": 2
+      },
+      "id": "36fb8a6e-3283-4458-85f4-ca362e56a565",
+      "name": "Note: Cancel branch",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        336,
+        -304
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 4. Reschedule\nReschedules in Cal.com, updates the booking row, alerts staff, returns 'Rescheduled:'. If Cal.com fails, the row is NOT changed.",
+        "height": 130,
+        "width": 940,
+        "color": 3
+      },
+      "id": "dfbefbb4-6d6f-47bf-8618-8033da10953d",
+      "name": "Note: Reschedule branch",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        336,
+        464
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 5. Nothing to do\nInvalid request or no booking found: a clear message goes back to the agent.",
+        "height": 110,
+        "width": 560,
+        "color": 7
+      },
+      "id": "e9de43e3-4c31-4ae0-b29f-c6876204a5f2",
+      "name": "Note: Nothing to do",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -704,
+        432
+      ]
+    }
+  ],
+  "connections": {
+    "Booking selected?": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Cancel or reschedule?",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "Return result",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Cancel in Cal.com": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Cancelled?",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Cancel or reschedule?": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Cancel in Cal.com",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "Reschedule in Cal.com",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Cancelled?": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Mark cancelled",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "Result cancel failed",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Find bookings": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Pick booking",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Mark cancelled": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Notify staff: cancelled",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Notify staff: cancelled": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Result cancelled",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Notify staff: rescheduled": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Result rescheduled",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Pick booking": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Booking selected?",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Prepare request": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Valid request?",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Receive request": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Prepare request",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Reschedule in Cal.com": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Rescheduled?",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Rescheduled?": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Update booking row",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "Result reschedule failed",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Update booking row": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Notify staff: rescheduled",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Valid request?": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Find bookings",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "Return result",
+            "type": "main"
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "errorWorkflow": "YOUR_WORKFLOW_ID",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "nodeGroups": []
+}
